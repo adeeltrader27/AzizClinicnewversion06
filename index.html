@@ -118,7 +118,7 @@ td{padding:8px;border-top:1px solid var(--bd);vertical-align:middle}
    <button id="burger" aria-label="Menu" onclick="event.stopPropagation();sd.classList.toggle('on')"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
    <h1 id="ttl"></h1>
    <select id="role" style="width:auto" onchange="setRole(this.value)"><option>Admin</option><option>Doctor</option><option>Receptionist</option><option>Pharmacist</option><option>Lab Tech</option></select>
-   <span id="cl" class="tg" style="display:none"></span><span id="who" class="tg" style="display:none"></span><button id="lo" style="display:none" onclick="myAcct()">Account</button><button onclick="toggleLang()">اردو/EN</button>
+   <span id="cl" class="tg" style="display:none"></span><span id="b2c" class="tg" style="display:none;cursor:pointer" title="Cloud status (click for details)" onclick="nav('set')"></span><span id="who" class="tg" style="display:none"></span><button id="lo" style="display:none" onclick="myAcct()">Account</button><button onclick="toggleLang()">اردو/EN</button>
    <button id="thBtn" title="Light / dark mode" aria-label="Light / dark mode" onclick="toggleTheme()"></button>
   </div>
   <div id="view"></div>
@@ -137,7 +137,7 @@ const defDB=()=>({patients:[],appts:[],visits:[],bills:[],meds:[],ipd:[],sforms:
 let DB;
 try{DB=JSON.parse(localStorage.getItem(K))||defDB()}catch(e){DB=defDB()}
 DB.ipd=DB.ipd||[];DB.sforms=DB.sforms||[];DB.tokens=DB.tokens||[];DB.surg=DB.surg||[];DB.pdocs=DB.pdocs||[];DB.dslips=DB.dslips||[];if(!DB.set.tokV2){DB.set.tokMode='daily';DB.set.tokV2=1}if(!DB.set.testsV){DB.set.tests='';DB.set.testsV=2}
-const save=()=>{stamp();try{localStorage.setItem(K,JSON.stringify(DB))}catch(e){toast('Storage is full. Remove some attachments.')}if(CL.ready)pushSoon()};
+const save=()=>{stamp();try{localStorage.setItem(K,JSON.stringify(DB))}catch(e){toast('Storage is full. Remove some attachments.')}if(CL.ready)pushSoon();if(B2.on&&B2.ready)b2Soon()};
 const log=a=>{DB.audit.unshift({t:new Date().toISOString(),role:DB.role,user:ME?ME.name:'',a});DB.audit=DB.audit.slice(0,300)};
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const dstr=t=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
@@ -194,7 +194,7 @@ V.dash=()=>{
  const days=[...Array(7)].map((_,i)=>{const d=dstr(Date.now()-(6-i)*864e5);return[d.slice(5),DB.bills.filter(b=>b.date==d).reduce((a,b)=>a+b.paid,0)]});
  const mx=Math.max(1,...days.map(d=>d[1]));
  const low=DB.meds.filter(m=>m.qty<=m.min),exp=DB.meds.filter(m=>m.exp&&(new Date(m.exp)-Date.now())/864e5<60);
- const days3=!CL.user&&(Date.now()-DB.last)/864e5>3;
+ const days3=!CL.user&&!B2.on&&(Date.now()-DB.last)/864e5>3;
  return clockCard()+(ME&&ME.def?`<div class="card" style="border-color:var(--wn)">Security: this account still uses the default password. <button class="sm p" onclick="myAcct()">Change password</button></div>`:'')+`${days3?`<div class="card" style="border-color:var(--wn)">⚠️ ${DB.last?'More than 3 days have passed since your last backup.':'No backup has been taken yet.'} <button class="sm p" onclick="backup()">Download backup</button></div>`:''}
  <div class="grid dw-stats">
  <div class="card stat"><b>${DB.patients.length}</b><span>Total patients</span></div>
@@ -256,7 +256,7 @@ function initSig(d){const c=$('#sg'),x=c.getContext('2d');let dr=false;x.lineWid
  const s=e=>{dr=true;const[a,b]=pos(e);x.beginPath();x.moveTo(a,b);e.preventDefault()},m=e=>{if(!dr)return;const[a,b]=pos(e);x.lineTo(a,b);x.stroke();e.preventDefault()},u=()=>dr=false;
  c.onmousedown=s;c.onmousemove=m;window.onmouseup=u;c.ontouchstart=s;c.ontouchmove=m;c.ontouchend=u}
 function sigClear(){const c=$('#sg');c.getContext('2d').clearRect(0,0,c.width,c.height)}
-function nextMrn(){let n=Math.max(+DB.set.mrn||60202578,10000000);while(DB.patients.some(p=>p.mrn==n))n++;DB.set.mrn=n+1;return n}
+function nextMrn(){let n=Math.max(+DB.set.mrn||60202578,10000000);while(DB.patients.some(p=>p.mrn==n))n++;DB.set.mrn=n+1;DB.set._u=Date.now();return n}
 function patSave(id){
  const n=$('#n').value.trim(),ph=$('#ph').value.trim(),a=$('#a').value;
  if(!n)return toast('Please enter the patient name');if(!a)return toast('Please enter the age');
@@ -311,7 +311,7 @@ function emrSave(pid){const v={id:uid(),pid,date:today(),cc:$('#cc').value,bp:$(
 function hist(pid){const p=pat(pid),vs=DB.visits.filter(v=>v.pid==pid).reverse(),bs=DB.bills.filter(b=>b.pid==pid).reverse(),tk=DB.tokens.filter(t=>t.pid==pid).sort((a,b)=>b.ts-a.ts),ad=DB.ipd.filter(a=>a.pid==pid).reverse(),sf=DB.sforms.filter(s=>s.pid==pid).reverse();
  openM(`<h2>Patient history</h2>
  <div class="card"><div class="row">${p.photo?`<img class="ph" src="${p.photo}">`:'<span style="font-size:36px">👤</span>'}<div style="flex:1"><b style="font-size:17px">${esc(p.name)}</b> <span class="tg b">MRN ${p.mrn}</span>${p.tag!='Regular'?`<span class="tg y">${p.tag}</span>`:''}<br>${p.age}/${p.gender} · ${esc(p.phone)} · CNIC ${esc(p.cnic)||'-'}<br>${esc(p.addr)}<br>${(p.chronic||[]).map(c=>`<span class="tg b">${c}</span>`).join('')}${p.allergy?`<span class="tg r">⚠ ${esc(p.allergy)}</span>`:''}</div></div></div>
- <div class="row"><button class="p" onclick="closeM();tokenForm('${pid}')">+ Generate new token</button><button onclick="closeM();patForm('${pid}')">Edit details</button><button onclick="closeM();emrForm('${pid}')">New consultation</button><button onclick="closeM();sgForm('','${pid}')">🗓 Book surgery</button><button onclick="closeM();dsForm('','${pid}')">📄 Discharge slip</button><button onclick="closeM();padForm('${pid}')">🧾 Prescription pad</button><button onclick="xlPatient('${pid}')">⬇ Excel</button></div>
+ <div class="row"><button class="p" onclick="closeM();tokenForm('${pid}')">+ Generate new token</button><button onclick="closeM();patForm('${pid}')">Edit details</button><button onclick="closeM();emrForm('${pid}')">New consultation</button><button onclick="closeM();sgForm('','${pid}')">🗓 Book surgery</button><button onclick="closeM();dsForm('','${pid}')">📄 Discharge slip</button><button onclick="closeM();padForm('${pid}')">🧾 Prescription Slip 1</button><button onclick="closeM();pad2Form('${pid}')">🧾 Prescription Slip 2</button><button onclick="xlPatient('${pid}')">⬇ Excel</button></div>
  <div class="row" style="margin-top:8px"><button class="sm" onclick="sfForm('','${pid}')">Surgery forms</button><button class="sm" onclick="wa('${pid}')">WhatsApp</button><button class="sm" onclick="caseSheet('${pid}')">Case sheet</button><button class="sm" onclick="cert('${pid}','Fit')">Fit cert</button><button class="sm" onclick="cert('${pid}','Unfit')">Unfit cert</button><button class="sm" onclick="refer('${pid}')">Referral letter</button><button class="sm" onclick="closeM()">Close</button></div>
  ${docsHTML(pid)}
  <h3 style="margin:12px 0 4px">Discharge slips</h3>${DB.dslips.filter(x=>x.pid==pid).sort((a,b)=>b.dt.localeCompare(a.dt)).map(x=>`<div class="card"><b>${fd(x.dt.slice(0,10))}</b> — ${esc(x.dx)} (${(x.meds||[]).length} medicines) <button class="sm" onclick="dsPrint('${x.id}')">Print</button> <button class="sm" onclick="dsPdf('${x.id}')">PDF</button> <button class="sm" onclick="dsForm('${x.id}')">Edit</button></div>`).join('')||'<small>No discharge slips</small>'}
@@ -345,7 +345,7 @@ function slipHTML(pid,tid){const p=pat(pid),tk=DB.tokens.find(t=>t.id==tid)||DB.
 function slip(pid,tid){doPrint(slipHTML(pid,tid))}
 function slipPdf(pid,tid){const t=DB.tokens.find(x=>x.id==tid);dlPdf(slipHTML(pid,tid),'Slip-'+pat(pid).mrn+(t?'-T'+t.no:'')+'.pdf')}
 function slipFor(pid,pdf){const t=DB.tokens.filter(x=>x.pid==pid&&x.date==today()).pop();if(!t)return tokenForm(pid);pdf?slipPdf(pid,t.id):slip(pid,t.id)}
-function rowAct(s,pid){const v=s.value;s.value='';({visit:()=>emrForm(pid),bill:()=>billForm(pid),admit:()=>admForm(pid),sf:()=>sfForm('',pid),slip:()=>slipFor(pid),pdf:()=>slipFor(pid,1),xl:()=>xlPatient(pid),sg:()=>sgForm('',pid),ds:()=>dsForm('',pid),pad:()=>padForm(pid)})[v]?.()}
+function rowAct(s,pid){const v=s.value;s.value='';({visit:()=>emrForm(pid),bill:()=>billForm(pid),admit:()=>admForm(pid),sf:()=>sfForm('',pid),slip:()=>slipFor(pid),pdf:()=>slipFor(pid,1),xl:()=>xlPatient(pid),sg:()=>sgForm('',pid),ds:()=>dsForm('',pid),pad:()=>padForm(pid),pad2:()=>pad2Form(pid)})[v]?.()}
 function rxPrint(id){const v=DB.visits.find(x=>x.id==id),p=pat(v.pid);
  doPrint(hdr()+`<p><b>${esc(p.name)}</b> | ${p.age}/${p.gender} | MRN ${p.mrn} | ${v.date}</p><div class="bx">BP ${v.bp||'-'} Pulse ${v.pu||'-'} Temp ${v.tp||'-'} Wt ${v.wt||'-'} BMI ${v.bmi||'-'}<br>V<sub>R</sub> ${v.vr||'-'} V<sub>L</sub> ${v.vl||'-'} IOP ${v.iop||'-'} | Ant: ${esc(v.as)||'-'} | Post: ${esc(v.ps)||'-'}<br>Comorbid: ${v.com.join(', ')||'-'}</div>
  <p><b>C/C</b>: ${esc(v.cc)}</p><p><b>Dx</b>: ${esc(v.dx)}</p>${v.proc?`<p><b>Procedure</b>: ${esc(v.proc)}</p>`:''}<h3>℞</h3><table style="width:100%;border-collapse:collapse"><tr><th>Medicine</th><th>Dose</th><th>Frequency</th><th>Duration</th></tr>${v.rx.map(r=>`<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td>${esc(r[3])}</td></tr>`).join('')}</table>
@@ -384,7 +384,7 @@ function medSave(id){const n=$('#m_n').value.trim();if(!n)return toast('Please e
 /* ---------- expenses ---------- */
 
 /* ---------- settings & backup ---------- */
-V.set=()=>{const s=DB.set;return `<div class="card row"><button class="p" onclick="czOpen()">Customise everything</button><span style="color:var(--mu)">Colours, fonts, layout, menu names, icons, dashboard, printing and more.</span></div>`+staffCard()+cloudCard()+`<div class="card"><b>Clinic settings</b><div class="f">${[['s_n','Clinic name',s.name],['s_d','Doctor name',s.doc],['s_q','Qualifications',s.qual],['s_a','Address',s.addr],['s_p','Phone',s.phone],['s_f','Default OPD fee',s.fee,'number'],['s_m','Next MRN (min 8 digit)',s.mrn,'number']].map(f=>`<div><label>${f[1]}</label><input id="${f[0]}" type="${f[3]||'text'}" value="${esc(f[2])}"></div>`).join('')}</div>
+V.set=()=>{const s=DB.set;return `<div class="card row"><button class="p" onclick="czOpen()">Customise everything</button><span style="color:var(--mu)">Colours, fonts, layout, menu names, icons, dashboard, printing and more.</span></div>`+staffCard()+b2Card()+firebaseWrap()+`<div class="card"><b>Clinic settings</b><div class="f">${[['s_n','Clinic name',s.name],['s_d','Doctor name',s.doc],['s_q','Qualifications',s.qual],['s_a','Address',s.addr],['s_p','Phone',s.phone],['s_f','Default OPD fee',s.fee,'number'],['s_m','Next MRN (min 8 digit)',s.mrn,'number']].map(f=>`<div><label>${f[1]}</label><input id="${f[0]}" type="${f[3]||'text'}" value="${esc(f[2])}"></div>`).join('')}</div>
  <label>Clinic logo (upload your own)</label><div class="row">${s.logo?`<img src="${s.logo}" style="height:56px;background:#fff;border-radius:8px">`:''}<input type="file" accept="image/*" style="width:auto" onchange="fileTo(this,d=>{DB.set.logo=d;DB.set._u=Date.now();save();render()},300)">${s.logo?`<button class="sm" onclick="DB.set.logo='';DB.set._u=Date.now();save();render()">Remove</button>`:''}</div>
  <br><button class="p" onclick="setSave()">Save settings</button></div>
  ${hdCard()}
@@ -703,7 +703,7 @@ const sgBox=pid=>{const g=sgOf(pid);return g?`<div class="bx" style="border:2px 
 const patTable=l=>`<div class="card tw"><table class="pt"><tr><th></th><th>MRN</th><th>Name</th><th>Age/Sex</th><th>Phone</th><th>CNIC</th><th>Last visit</th><th>Tags</th><th></th></tr>
  ${l.map(p=>{const k=lastTk(p.id),g=sgOf(p.id);return`<tr><td>${p.photo?`<img class="ph" style="width:38px;height:38px" src="${p.photo}">`:'👤'}</td><td><b>${p.mrn}</b></td><td>${esc(p.name)}</td><td>${p.age}/${p.gender[0]}</td><td>${esc(p.phone)}</td><td>${esc(p.cnic)}</td><td>${k?fd(k.date):'-'}</td>
  <td>${p.tag!='Regular'?`<span class="tg y">${p.tag}</span>`:''}${g?`<span class="tg y">🗓 ${fd(g.date)} ${t12(g.time)}</span>`:''}${(p.chronic||[]).map(c=>`<span class="tg b">${c}</span>`).join('')}${p.allergy?`<span class="tg r">⚠ ${esc(p.allergy)}</span>`:''}</td>
- <td style="white-space:nowrap"><button class="sm p" onclick="hist('${p.id}')">Patient history</button> <button class="sm" onclick="tokenForm('${p.id}')">New token</button> <button class="sm" onclick="patForm('${p.id}')">Edit</button> <select class="sm" style="width:auto;display:inline-block;padding:5px" onchange="rowAct(this,'${p.id}')"><option value="">More…</option><option value="visit">Consultation</option><option value="sg">Book surgery</option><option value="ds">Discharge slip</option><option value="pad">Prescription pad (tests + glasses card)</option><option value="bill">Bill</option><option value="admit">Admit (IPD)</option><option value="sf">Surgery forms</option><option value="slip">Print slip</option><option value="pdf">Download slip (PDF)</option><option value="xl">Download Excel</option></select></td></tr>`}).join('')||'<tr><td colspan="9">No patients found.</td></tr>'}</table></div>`;
+ <td style="white-space:nowrap"><button class="sm p" onclick="hist('${p.id}')">Patient history</button> <button class="sm" onclick="tokenForm('${p.id}')">New token</button> <button class="sm" onclick="patForm('${p.id}')">Edit</button> <select class="sm" style="width:auto;display:inline-block;padding:5px" onchange="rowAct(this,'${p.id}')"><option value="">More…</option><option value="visit">Consultation</option><option value="sg">Book surgery</option><option value="ds">Discharge slip</option><option value="pad">Prescription Slip 1 (tests + glasses card)</option><option value="pad2">Prescription Slip 2</option><option value="bill">Bill</option><option value="admit">Admit (IPD)</option><option value="sf">Surgery forms</option><option value="slip">Print slip</option><option value="pdf">Download slip (PDF)</option><option value="xl">Download Excel</option></select></td></tr>`}).join('')||'<tr><td colspan="9">No patients found.</td></tr>'}</table></div>`;
 V.pat=()=>{const d=CAL.pat.d,all=window._pm=='all',cnt={};DB.tokens.forEach(t=>cnt[t.date]=(cnt[t.date]||0)+1);
  const l=q?DB.patients.filter(p=>!p.arch&&pMatch(p,q)):[],day=DB.tokens.filter(t=>t.date==d).sort((a,b)=>(a.seq||a.no)-(b.seq||b.no)),ns=DB.surg.filter(g=>g.status=='Booked'&&g.date>=today()).length;
  const top=`<div class="card"><div class="row"><input id="sq" placeholder="🔍 Search by MRN, CNIC, phone or name" value="${esc(q)}" oninput="q=this.value;V_s()" style="flex:1;min-width:180px"><button class="p" onclick="patForm()">+ New Patient</button><button onclick="xlAll()">⬇ Excel</button><button onclick="nav('sg')">🗓 Surgery booking (${ns})</button><button onclick="window._pm=window._pm=='all'?'day':'all';render()">${all?'📅 Calendar view':'👥 All patients'}</button></div>
@@ -752,17 +752,17 @@ async function docUp(pid,inp){try{const fs=[...inp.files];for(const f of fs){if(
   const data=await new Promise(res=>{if(/^image\//.test(f.type))fileTo({files:[f]},res,1600);else{const r=new FileReader();r.onload=()=>res(r.result);r.readAsDataURL(f)}});
   const id=uid();await fSet(id,data);DB.pdocs.push({id,pid,name:f.name,type:f.type,size:Math.round(data.length*.75),date:today()});log('Document added '+pat(pid).mrn)}
  save();hist(pid);toast(fs.length+' file(s) imported')}catch(e){toast('Could not store the file in this browser')}}
-async function docBlob(id){const d=await fGet(id);return d?await(await fetch(d)).blob():null}
-async function docView(id){const m=DB.pdocs.find(x=>x.id==id),d=await fGet(id);if(!d)return toast('File data not found on this device');
+async function docBlob(id){const d=await fGetAny(id);return d?await(await fetch(d)).blob():null}
+async function docView(id){const m=DB.pdocs.find(x=>x.id==id),d=await fGetAny(id);if(!d)return toast('File data not found on this device');
  if(/^data:image/.test(d))openM(`<h2>${esc(m.name)}</h2><img src="${d}" style="max-width:100%;border-radius:10px"><div class="row" style="margin-top:10px"><button class="p" onclick="docPrint('${id}')">Print</button><button onclick="docDl('${id}')">⬇ Download</button><button onclick="hist('${m.pid}')">Back</button></div>`);
  else window.open(URL.createObjectURL(await docBlob(id)),'_blank')}
-async function docPrint(id){const m=DB.pdocs.find(x=>x.id==id),d=await fGet(id);if(!d)return toast('File data not found on this device');
+async function docPrint(id){const m=DB.pdocs.find(x=>x.id==id),d=await fGetAny(id);if(!d)return toast('File data not found on this device');
  if(/^data:image/.test(d)){doPrint(`<div style="text-align:center"><div style="font-size:10px;text-align:left">${esc(m.name)}</div><img src="${d}" style="max-width:100%;max-height:250mm;object-fit:contain"></div>`);return}
  if(/\.pdf$/i.test(m.name)||/^data:application\/pdf/.test(d)){const u=URL.createObjectURL(await docBlob(id)),f=document.createElement('iframe');f.style.cssText='position:fixed;right:0;bottom:0;width:0;height:0;border:0';f.src=u;
   f.onload=()=>{try{f.contentWindow.focus();f.contentWindow.print()}catch(e){window.open(u,'_blank');toast('Press Ctrl+P in the PDF tab to print')}setTimeout(()=>{f.remove();URL.revokeObjectURL(u)},120000)};document.body.appendChild(f);return}
  toast('Word and Excel files cannot be printed from here. Download the file and print it from Word or Excel.')}
 async function docDl(id){const m=DB.pdocs.find(x=>x.id==id),b=await docBlob(id);if(!b)return toast('File data not found on this device');dlBlob(b,m.name)}
-async function docDel(id,pid){if(!confirm('Delete this document?'))return;DB.pdocs=DB.pdocs.filter(x=>x.id!=id);try{await fDel(id)}catch(e){}save();hist(pid)}
+async function docDel(id,pid){if(!confirm('Delete this document?'))return;DB.pdocs=DB.pdocs.filter(x=>x.id!=id);try{await fDel(id)}catch(e){}if(B2.on){delete B2.fk[id];b2Req('DELETE','f/'+id).catch(()=>{})}save();hist(pid)}
 async function migDocs(){let ch=false;try{for(const p of DB.patients){if(p.docs&&p.docs.length){for(const d of p.docs){const id=uid();await fSet(id,d);DB.pdocs.push({id,pid:p.id,name:'Document-'+(DB.pdocs.filter(x=>x.pid==p.id).length+1)+'.jpg',type:'image/jpeg',size:Math.round(d.length*.75),date:today()})}p.docs=[];ch=true}}}catch(e){}if(ch)save()}
 
 /* ---------- reports (date range, Excel & PDF, disease categories) ---------- */
@@ -866,7 +866,7 @@ const DEFEXAM='VA\nAT\nMG (RAPD)\nEOM\nORTHO\nCONFRONTATION\nDISC\nMACULA\nPERIP
 const GL=[['rds','rdc','rda','lds','ldc','lda'],['rns','rnc','rna','lns','lnc','lna']];
 const KNOWN={DM:'Diabetic',HTN:'Hypertensive',Asthma:'Asthmatic',IHD:'Ischemic heart disease',CKD:'Kidney disease'};
 function padForm(pid){const p=pat(pid),kn=(p.chronic||[]).map(c=>KNOWN[c]||c).join(', '),ci=(id,l,on)=>`<label style="display:flex;gap:6px;align-items:center;margin:0;color:var(--tx)"><input type="checkbox" id="${id}" style="width:auto" ${on?'checked':''}>${l}</label>`;
- openMD('pad:'+pid,null,`<h2>Prescription pad – ${esc(p.name)} <small>MRN ${p.mrn}</small></h2><small style="color:var(--mu)">Patient details fill in automatically. Tick the tests the doctor wants: they print on the right side (ticked ☑, the rest stay as empty boxes ☐). Tests marked R / L need the eye side.</small>
+ openMD('pad:'+pid,null,`<h2>Prescription Slip 1 – ${esc(p.name)} <small>MRN ${p.mrn}</small></h2><small style="color:var(--mu)">Patient details fill in automatically. Tick the tests the doctor wants: they print on the right side (ticked ☑, the rest stay as empty boxes ☐). Tests marked R / L need the eye side.</small>
  <div class="f" style="margin-top:8px"><div><label>Date</label><input type="date" id="pd_d" value="${today()}"></div><div><label>VCO</label><input id="pd_v"></div></div>
  <div class="row" style="margin-top:8px">${ci('pd_hist','History lines',1)}${ci('pd_exam','Examination box (VA, AT…)',1)}${ci('pd_card','Spectacle card',1)}</div>
  <h3 style="margin:12px 0 4px;color:var(--ac)">History (optional: leave blank to write by hand)</h3><div class="f"><div><label>Patient is known</label><input id="pd_known" value="${esc(kn)}"></div><div><label>Trauma</label><select id="pd_trauma"><option></option><option>History of trauma</option><option>No history of trauma</option></select></div><div style="grid-column:1/-1"><label>Presenting complaints</label><input id="pd_cc"></div>
@@ -953,7 +953,7 @@ async function authLogin(){const e=$('#lg_e');if(Date.now()<_lock){e.textContent
  if(!u||await pwHash(pw,u.salt)!==u.hash){_att++;if(_att>=5){_lock=Date.now()+30000;_att=0}e.textContent='Wrong username or password.';return}
  _att=0;ME=u;try{sessionStorage.setItem('clinic_u',u.id)}catch(x){}DB.role=u.role;log('Login');save();hideLogin();idleReset();cur='dash';render()}
 function logout(){if(ME)log('Logout');ME=null;try{sessionStorage.removeItem('clinic_u')}catch(x){}closeM();save();render()}
-async function ensureAdmin(){if(DB.users.length)return;const salt=uid()+uid();DB.users.push({id:'admin-default',name:'Administrator',username:'admin',role:'Admin',salt,hash:await pwHash('admin@123',salt),active:1,def:1,created:today()});DB.set.loginOn=true;DB.set._u=Date.now();save()}
+async function ensureAdmin(){if(DB.users.length)return;const salt=uid()+uid();DB.users.push({id:'admin-default',name:'Administrator',username:'admin',role:'Admin',salt,hash:await pwHash('admin@123',salt),active:1,def:1,_u:0,created:today()});DB.set.loginOn=true;DB.set._u=Date.now();save()}
 function authStart(){let id=null;try{id=sessionStorage.getItem('clinic_u')}catch(e){}ME=id?(DB.users.find(u=>u.id==id&&u.active!==0)||null):null;if(ME)DB.role=ME.role;render();idleReset()}
 function myAcct(){openM(`<h2>My account</h2><p><b>${esc(ME.name)}</b> · ${esc(ME.role)} · username: ${esc(ME.username)}</p><h3 style="margin:10px 0 4px">Change password</h3><div class="f"><div><label>Current password</label><input id="pw_o" type="password"></div><div><label>New password (min 6)</label><input id="pw_n" type="password"></div><div><label>Repeat new password</label><input id="pw_r" type="password"></div></div>
  <div class="row" style="margin-top:12px"><button class="p" onclick="pwChange()">Change password</button><button class="d" onclick="logout()">Sign out</button><button onclick="closeM()">Close</button></div>`)}
@@ -1041,6 +1041,36 @@ function openMD(key,ex,h){window._dkp=[key,ex];openM(h)}
 window.addEventListener('beforeunload',e=>{if(_dirty&&window._dk&&$('#mo').classList.contains('on')){e.preventDefault();e.returnValue=''}});
 window.addEventListener('popstate',()=>{_mh=0;if($('#mo').classList.contains('on'))closeM()});
 
+/* ---------- Prescription Slip 2 (History / Examination / Diagnosis / Investigation on the left, Rx on the right) ---------- */
+const DEFFOOT=()=>(DB.set.phone||'')+' - ملنے کے لیے ایک دن پہلے وقت لے لیں';
+function pad2Form(pid){const p=pat(pid),ch=p.chronic||[],vs=DB.visits.filter(v=>v.pid==pid).sort((a,b)=>(a.date||'').localeCompare(b.date||'')),lv=vs[vs.length-1]||{},td=lv.date==today(),nv=DB.tokens.filter(t=>t.pid==pid).length||vs.length||1,
+ ck=(id,l,on)=>`<label style="display:flex;gap:6px;align-items:center;margin:0;color:var(--tx)"><input type="checkbox" id="${id}" style="width:auto" ${on?'checked':''}>${l}</label>`;
+ openMD('pad2:'+pid,null,`<h2>Prescription Slip 2 – ${esc(p.name)} <small>MRN ${p.mrn}</small></h2><small style="color:var(--mu)">Name, age, address, MRN and number of visits fill in automatically. Everything below is optional and editable; blank fields print as empty lines to write by hand.</small>
+ <datalist id="dl_p2d">${[...O.dx,...ICD].map(x=>`<option value="${esc(x)}">`).join('')}</datalist><datalist id="dl_p2i">${testGroups().flatMap(g=>g[1].map(t=>t.n)).map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
+ <div class="f" style="margin-top:8px"><div><label>Date</label><input type="date" id="p2_d" value="${today()}"></div><div><label>No. of visits</label><input id="p2_n" value="${nv}"></div><div><label>VCO</label><input id="p2_v"></div></div>
+ <h3 style="margin:12px 0 4px;color:var(--ac)">History</h3><div class="row">${ck('p2_htn','HTN',ch.includes('HTN'))}${ck('p2_dm','DM',ch.includes('DM'))}${ck('p2_ihd','IHD',ch.includes('IHD'))}${ck('p2_ckd','CKD',ch.includes('CKD'))}</div>
+ <div class="f"><div style="grid-column:1/-1"><label>Other history (optional)</label><input id="p2_h"></div></div>
+ <h3 style="margin:12px 0 4px;color:var(--ac)">Examination</h3><div class="f"><div><label>B.P.</label><input id="p2_bp" value="${td?esc(lv.bp||''):''}"></div><div><label>Pulse</label><input id="p2_pu" value="${td?esc(lv.pu||''):''}"></div><div><label>SO₂</label><input id="p2_so"></div><div><label>Wt</label><input id="p2_wt" value="${td?esc(lv.wt||''):''}"></div></div>
+ <div class="f" style="margin-top:8px"><div style="grid-column:1/-1"><label>Clinical diagnosis</label><input id="p2_dx" list="dl_p2d" value="${esc(lv.dx||'')}"></div><div style="grid-column:1/-1"><label>Investigation</label><input id="p2_inv" list="dl_p2i" placeholder="e.g. OCT Macula, CBC"></div><div style="grid-column:1/-1"><label>Footer line (printed at the bottom; edit if the wording is not right)</label><input id="p2_f" value="${esc(DB.set.slipFooter||DEFFOOT())}"></div></div>
+ <div class="row" style="margin-top:14px"><button class="p" onclick="pad2Go('${pid}',0)">Print</button><button class="p" onclick="pad2Go('${pid}',1)">Download PDF</button><button onclick="closeM()">Cancel</button></div>`)}
+function pad2Go(pid,pdf){const g=k=>$('#'+k).value,c=k=>$('#'+k).checked,o={d:g('p2_d')||today(),n:g('p2_n'),v:g('p2_v'),htn:c('p2_htn'),dm:c('p2_dm'),ihd:c('p2_ihd'),ckd:c('p2_ckd'),h:g('p2_h'),bp:g('p2_bp'),pu:g('p2_pu'),so:g('p2_so'),wt:g('p2_wt'),dx:g('p2_dx'),inv:g('p2_inv'),f:g('p2_f')};
+ if(o.f&&o.f!==DEFFOOT())DB.set.slipFooter=o.f;const h=pad2HTML(pid,o),nm='Prescription-slip-2-'+pat(pid).mrn;pdf?dlPdf(h,nm+'.pdf'):doPrint(h,nm);closeMS()}
+function pad2HTML(pid,o){const p=pat(pid),fld=(l,v)=>`<div style="display:flex;gap:6px;align-items:flex-end"><b style="white-space:nowrap">${l}</b><span style="flex:1;border-bottom:1px solid #000;min-height:16px;padding:0 3px">${v||'&nbsp;'}</span></div>`,
+ bx=(l,on)=>`<div style="margin:9px 0;font-size:12px">${l} &nbsp;${on?'☑':'☐'}</div>`,ex=(l,v)=>`<div style="margin:11px 0;font-size:12px;display:flex;gap:4px;align-items:flex-end"><span style="white-space:nowrap">${l} =</span><span style="flex:1;border-bottom:1px dotted #777;min-height:15px;padding:0 3px">${esc(v)||'&nbsp;'}</span></div>`,
+ hd2=t=>`<div style="font-weight:700;font-size:11.5px">${t}</div>`;
+ return `<div style="height:258mm;display:flex;flex-direction:column">${hdr()}
+ <div style="display:grid;grid-template-columns:1.6fr 1fr 1.2fr;gap:12px 16px;font-size:12px;margin:6px 0 14px">
+  <div style="grid-column:span 2">${fld('Name',esc(p.name))}</div><div>${fld('Date',fd(o.d))}</div>
+  <div>${fld('Age/Gender',p.age+' / '+esc(p.gender))}</div><div>${fld('No. of Visits',esc(o.n))}</div><div>${fld('Mr#',p.mrn)}</div>
+  <div style="grid-column:span 2">${fld('Address',esc(p.addr))}</div><div>${fld('VCO',esc(o.v))}</div></div>
+ <div style="flex:1;display:flex;min-height:0">
+  <div style="width:33%;border-right:1px solid #000;padding:6px 10px 0 0;display:flex;flex-direction:column">
+   <div style="flex:1.2">${hd2('History')}${bx('HTN',o.htn)}${bx('DM',o.dm)}${bx('IHD',o.ihd)}${bx('CKD',o.ckd)}${o.h?`<div style="font-size:11px;margin-top:6px">${esc(o.h)}</div>`:''}</div>
+   <div style="flex:1.1">${hd2('Examination:')}${ex('B.P.',o.bp)}${ex('Pulse',o.pu)}${ex('SO₂',o.so)}${ex('Wt',o.wt)}</div>
+   <div style="flex:1">${hd2('Clinical Diagnosis:')}<div style="font-size:11.5px;margin-top:6px">${esc(o.dx)}</div></div>
+   <div style="flex:1.3">${hd2('Investigation')}<div style="font-size:11.5px;margin-top:6px">${esc(o.inv)}</div></div></div>
+  <div style="flex:1;padding:4px 12px"><div style="font-size:30px;color:#222">℞</div></div></div>
+ <div dir="ltr" class="ur" style="text-align:center;font-size:11px;font-weight:600;margin-top:8px">${esc(o.f)}</div></div>`}
 /* ---------- Cloud storage (Firebase Firestore, free Spark plan) ---------- */
 const COLS=['settings','patients','appts','visits','bills','meds','expenses','ipd','sforms','tokens','surg','pdocs','dslips','users','rem'];
 const ar=c=>c=='settings'?[DB.set]:DB[c];
@@ -1049,9 +1079,11 @@ try{CL.on=!!localStorage.getItem('clinic_fb_cfg');CL.snap=JSON.parse(localStorag
 COLS.forEach(c=>CL.snap[c]=CL.snap[c]||{});
 DB.set.id='main';
 function snapSave(){try{localStorage.setItem('clinic_snap',JSON.stringify(CL.snap))}catch(e){}}
-function stamp(){if(!CL.on)return;COLS.forEach(c=>{if(c=='settings')return;ar(c).forEach(d=>{if(CL.snap[c][d.id]!==JSON.stringify(d))d._u=Date.now()})})}
+function stamp(){const useB=B2.on;if(!useB&&!CL.on)return;COLS.forEach(c=>{if(c=='settings')return;ar(c).forEach(d=>{if(d.def){d._u=0;return}const j=JSON.stringify(d);
+  if(useB){const h=B2.snap[c][d.id];if(h===undefined?d._u===undefined:h!==fnv(j))d._u=Date.now()}else if(CL.snap[c][d.id]!==j)d._u=Date.now()})})}
 function setStat(t){if(t)CL.status=t;const c=$('#cl');if(c){c.style.display=CL.on?'inline-block':'none';c.textContent=CL.ready?'☁ Synced':CL.user?'☁ Syncing…':'☁ Offline'}const f=$('#fb_st');if(f)f.textContent=CL.status}
 async function cloudInit(){
+ if(B2.on){setStat('Using Backblaze B2');return}
  let cfg;try{cfg=JSON.parse(localStorage.getItem('clinic_fb_cfg')||'null')}catch(e){}
  if(!cfg){setStat();return}
  try{
@@ -1102,10 +1134,99 @@ const cloudCard=()=>{let cfg='';try{cfg=localStorage.getItem('clinic_fb_cfg')||'
  <div class="row" style="margin-top:8px"><button class="p" onclick="fbAuth('in')">Sign in</button><button onclick="fbAuth('up')">Create account</button><button onclick="fbOut()">Sign out</button></div>
  <details style="margin-top:12px"><summary>One-time setup steps</summary><ol style="margin:8px 0 0 18px;line-height:1.7"><li>Open console.firebase.google.com and create a project (Spark plan, no card needed).</li><li>Build → Firestore Database → Create database (production mode).</li><li>Build → Authentication → Get started → enable Email/Password.</li><li>Project settings → Your apps → Web (&lt;/&gt;) → copy the firebaseConfig and paste it above.</li><li>Create your account here, then open Firestore → Rules and paste the rules below with your real emails. Publish.</li></ol>
  <pre style="white-space:pre-wrap;background:rgba(0,0,0,.08);padding:10px;border-radius:10px;font-size:12px;margin-top:8px">${esc(RULES)}</pre></details></div>`};
+/* ---------- Backblaze B2 cloud sync (S3-compatible API; object-level calls only, no bucket listing) ---------- */
+const B2DEF={ep:'s3.us-east-005.backblazeb2.com',bucket:'azizclinicc',kid:'00521d2c7fc58fc0000000001',key:'K005mZ8pG96ohuvoUjbch5UdkLAZjNc',region:'us-east-005'};
+const B2C=()=>{try{const c=JSON.parse(localStorage.getItem('clinic_b2')||'null');if(c)return c;return localStorage.getItem('clinic_b2_off')?null:B2DEF}catch(e){return B2DEF}};
+const B2={on:!!B2C(),busy:false,ready:false,auth:false,status:'Not connected',snap:{},fk:{},timer:0,poll:0};
+try{B2.snap=JSON.parse(localStorage.getItem('clinic_b2_snap')||'{}');B2.fk=JSON.parse(localStorage.getItem('clinic_b2_fk')||'{}')}catch(e){}
+COLS.forEach(c=>B2.snap[c]=B2.snap[c]||{});
+const fnv=s=>{let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return(h>>>0).toString(36)+s.length.toString(36)};
+const b2Persist=()=>{try{localStorage.setItem('clinic_b2_snap',JSON.stringify(B2.snap));localStorage.setItem('clinic_b2_fk',JSON.stringify(B2.fk))}catch(e){}};
+const hexOf=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
+const sha256=async d=>hexOf(await crypto.subtle.digest('SHA-256',typeof d=='string'?new TextEncoder().encode(d):d));
+async function hmac(k,m){const key=await crypto.subtle.importKey('raw',k,{name:'HMAC',hash:'SHA-256'},false,['sign']);return new Uint8Array(await crypto.subtle.sign('HMAC',key,typeof m=='string'?new TextEncoder().encode(m):m))}
+const encQ=s=>encodeURIComponent(s).replace(/[!'()*]/g,c=>'%'+c.charCodeAt(0).toString(16).toUpperCase());
+async function b2Req(method,key,body,extra,params,cfg){const c=cfg||B2C();if(!c)throw new Error('Not configured');
+ const path='/'+c.bucket+'/'+key.split('/').map(encQ).join('/'),q=Object.keys(params||{}).sort().map(k=>encQ(k)+'='+encQ(params[k])).join('&'),
+ ad=new Date().toISOString().replace(/[:-]|\.\d{3}/g,''),ds=ad.slice(0,8),ph=await sha256(body||''),sh='host;x-amz-content-sha256;x-amz-date',
+ cr=[method,path,q,'host:'+c.ep+'\nx-amz-content-sha256:'+ph+'\nx-amz-date:'+ad+'\n',sh,ph].join('\n'),scope=ds+'/'+c.region+'/s3/aws4_request',sts=['AWS4-HMAC-SHA256',ad,scope,await sha256(cr)].join('\n');
+ let k=await hmac(new TextEncoder().encode('AWS4'+c.key),ds);k=await hmac(k,c.region);k=await hmac(k,'s3');k=await hmac(k,'aws4_request');
+ const h=Object.assign({'x-amz-date':ad,'x-amz-content-sha256':ph,Authorization:`AWS4-HMAC-SHA256 Credential=${c.kid}/${scope}, SignedHeaders=${sh}, Signature=${hexOf(await hmac(k,sts))}`},extra||{});
+ return fetch('https://'+c.ep+path+(q?'?'+q:''),{method,headers:h,body:body||undefined})}
+async function pool(items,n,fn){let i=0,err=null;const w=async()=>{while(i<items.length&&!err){const it=items[i++];try{await fn(it)}catch(e){err=e}}};await Promise.all(Array.from({length:Math.min(n,items.length)},w));if(err)throw err}
+const MK='d/_manifest.json';
+const denied='Access denied: check Key ID, Application key and bucket name';
+async function b2Ping(c){const k='d/_test.txt';let r=await b2Req('PUT',k,'ok',null,null,c);if(!r.ok)throw new Error(r.status==403?denied:'Test upload failed ('+r.status+')');B2.auth=true;
+ r=await b2Req('GET',k,null,null,null,c);if(!r.ok||await r.text()!='ok')throw new Error('Test download failed ('+r.status+')');b2Req('DELETE',k,null,null,null,c).catch(()=>{})}
+async function b2Manifest(){const r=await b2Req('GET',MK);if(r.status==404||(r.status==403&&B2.auth))return{e:{}};if(!r.ok)throw new Error(r.status==403?denied:'Could not read the cloud index ('+r.status+')');
+ try{const m=JSON.parse(await r.text());m.e=m.e||{};return m}catch(e){return{e:{}}}}
+async function b2Sync(){if(!B2.on||B2.busy)return;if(!navigator.onLine){b2Stat('offline');return}B2.busy=true;b2Stat('syncing…');
+ try{stamp();const M=await b2Manifest(),E=M.e;let ch=0,mc=0,n=0;const pull=[];
+  for(const ek of Object.keys(E)){const en=E[ek],[c,id]=ek.split('/');if(!COLS.includes(c))continue;const l=c=='settings'?DB.set:DB[c].find(d=>d.id==id);
+   if(en.x){if(l&&c!='settings'&&(l._u||0)<=en.u){DB[c].splice(DB[c].indexOf(l),1);ch=1}delete B2.snap[c][id];continue}
+   if(!l&&B2.snap[c][id]!==undefined)continue;
+   if(!l||en.u>(l._u||0))pull.push([c,id])}
+  await pool(pull,6,async([c,id])=>{const r=await b2Req('GET','d/'+c+'/'+id+'.json');if(!r.ok)return;let rec;try{rec=JSON.parse(await r.text())}catch(e){return}
+   if(c=='settings'){Object.keys(DB.set).forEach(x=>delete DB.set[x]);Object.assign(DB.set,rec)}else{const l=DB[c].find(d=>d.id==id);if(l)Object.assign(l,rec);else DB[c].push(rec)}
+   ch=1;B2.snap[c][id]=fnv(JSON.stringify(c=='settings'?DB.set:DB[c].find(d=>d.id==id)))});
+  const jobs=[];COLS.forEach(c=>{const seen={};ar(c).forEach(d=>{seen[d.id]=1;const j=JSON.stringify(d),ek=c+'/'+d.id,en=E[ek];
+    if(B2.snap[c][d.id]!==fnv(j))jobs.push(['put',c,d,j]);else if(!en||en.x||en.u<(d._u||0)){E[ek]={u:d._u||0};mc=1}});
+   if(c!='settings')Object.keys(B2.snap[c]).forEach(id=>{if(!seen[id])jobs.push(['del',c,id])})});
+  await pool(jobs,6,async([t,c,d,j])=>{if(t=='put'){if(j.length>6e6)return;const r=await b2Req('PUT','d/'+c+'/'+d.id+'.json',j);if(!r.ok)throw new Error(r.status==403?'Access denied while saving: the key needs write permission':'Upload failed ('+r.status+')');B2.snap[c][d.id]=fnv(j);E[c+'/'+d.id]={u:d._u||0}}
+   else{await b2Req('DELETE','d/'+c+'/'+d+'.json').catch(()=>{});delete B2.snap[c][d];E[c+'/'+d]={u:Date.now(),x:1}}mc=1;n++});
+  if(mc){const r=await b2Req('PUT',MK,JSON.stringify({v:1,e:E,t:Date.now()}));if(!r.ok)throw new Error('Could not save the cloud index ('+r.status+')')}
+  await b2Files();b2Persist();
+  if(ch){try{localStorage.setItem(K,JSON.stringify(DB))}catch(e){}if(!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)&&!$('#mo').classList.contains('on')&&!(loginOn()&&!ME))render()}
+  B2.ready=true;B2.status='synced '+new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})+(n?' ('+n+' updated)':'')}
+ catch(e){B2.status=/fetch/i.test(e.message||'')?'blocked: open Settings and press Test connection':(e.message||String(e))}
+ B2.busy=false;b2Stat()}
+async function b2Files(){for(const m of DB.pdocs){if(B2.fk[m.id])continue;const d=await fGet(m.id).catch(()=>null);if(!d)continue;const r=await b2Req('PUT','f/'+m.id,d);if(r.ok)B2.fk[m.id]=1;else throw new Error('Document upload failed ('+r.status+')')}}
+async function b2GetFile(id){const r=await b2Req('GET','f/'+id);if(!r.ok)return null;const d=await r.text();await fSet(id,d);B2.fk[id]=1;b2Persist();return d}
+async function fGetAny(id){let d=null;try{d=await fGet(id)}catch(e){}if(!d&&B2.on){try{d=await b2GetFile(id)}catch(e){}}return d}
+function b2Stat(t){if(t)B2.status=t;const c=$('#b2c');if(c){c.style.display=B2.on?'inline-block':'none';c.textContent='Cloud: '+(B2.busy?'syncing…':B2.status)}const f=$('#b2_st');if(f)f.textContent=B2.status}
+function b2Soon(){clearTimeout(B2.timer);B2.timer=setTimeout(b2Sync,3500)}
+function b2Start(){if(!B2.on)return;setTimeout(b2Sync,1200);clearInterval(B2.poll);B2.poll=setInterval(b2Sync,45000)}
+window.addEventListener('focus',()=>{if(B2.on)b2Sync()});window.addEventListener('online',()=>{if(B2.on)b2Sync()});
+async function b2Test(cfg){const out=[];let c=cfg;if(!c){c={ep:$('#b2_ep').value.trim().replace(/^https?:\/\//,'').replace(/\/+$/,''),bucket:$('#b2_b').value.trim(),kid:$('#b2_k').value.trim(),key:$('#b2_s').value.trim()}}
+ const m=String(c.ep).match(/^s3\.([a-z0-9-]+)\.backblazeb2\.com$/i);c.region=m?m[1]:'us-east-005';
+ const L=t=>{out.push(t);const d=$('#b2_diag');if(d){d.style.display='block';d.textContent=out.join('\n');const b=$('#b2_cp');if(b)b.style.display='inline-block'}};
+ L('Connection report');L('1. App opened from: '+location.protocol+'//'+(location.host||'(saved file)')+(window.top!==window?'   <-- INSIDE A PREVIEW FRAME. Open it directly in Chrome.':''));
+ L('2. Secure crypto: '+(window.crypto&&crypto.subtle?'yes':'NO. Open the app from a saved file, an https link or localhost.'));
+ L('3. Endpoint: '+c.ep+' | Bucket: '+c.bucket+' | Key ID length: '+c.kid.length+' | Application key length: '+c.key.length+(c.kid.length!=25?'   <-- Key ID is normally 25 characters':'')+(c.key.length<30?'   <-- Application key looks too short':''));
+ try{await fetch('https://'+c.ep+'/',{mode:'no-cors'});L('4. Can reach Backblaze: YES')}catch(e){L('4. Can reach Backblaze: NO ('+e.message+'). Check internet, VPN, antivirus or ad-blocker.');return out.join('\n')}
+ try{const r=await fetch('https://'+c.ep+'/'+encodeURIComponent(c.bucket)+'/d/_test.txt');L('5. Simple download permission (CORS): OK (Backblaze answered '+r.status+')')}catch(e){L('5. Simple download permission (CORS): BLOCKED. Rule not active yet (wait 2 minutes after Update CORS Rules), or wrong bucket name / endpoint.')}
+ if(!window.crypto||!crypto.subtle)return out.join('\n');
+ const step=async(n,t,f)=>{try{const r=await f();const x=(await r.text()).replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').slice(0,150);L(n+'. '+t+': HTTP '+r.status+(r.ok?' OK':' '+x));return r}catch(e){L(n+'. '+t+': BLOCKED by the browser (preflight). The bucket CORS rule must allow uploads (s3_put) and all headers. A custom CORS rule is needed.');return null}};
+ const up=await step(6,'Upload test file',()=>b2Req('PUT','d/_test.txt','ok',null,null,c));
+ if(up&&up.ok){await step(7,'Download test file',()=>b2Req('GET','d/_test.txt',null,null,null,c));await step(8,'Delete test file',()=>b2Req('DELETE','d/_test.txt',null,null,null,c));L('Result: everything works. Press Save & connect.')}
+ const d=$('#b2_diag');if(d)d.scrollIntoView({block:'center'});return out.join('\n')}
+function b2CopyDiag(){const t=($('#b2_diag')||{}).textContent||'';(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast('Report copied'),()=>prompt('Copy this report:',t))}
+const B2RULE='[{"corsRuleName":"clinic-app","allowedOrigins":["*"],"allowedOperations":["s3_get","s3_head","s3_put","s3_delete","s3_post"],"allowedHeaders":["*"],"exposeHeaders":["ETag","x-amz-request-id","x-amz-version-id"],"maxAgeSeconds":3600}]';
+function b2CopyRule(){(navigator.clipboard?navigator.clipboard.writeText(B2RULE):Promise.reject()).then(()=>toast('CORS rule copied'),()=>prompt('Copy this rule:',B2RULE))}
+async function b2Connect(cfg){const c=cfg||{ep:$('#b2_ep').value.trim().replace(/^https?:\/\//,'').replace(/\/+$/,''),bucket:$('#b2_b').value.trim(),kid:$('#b2_k').value.trim(),key:$('#b2_s').value.trim()};
+ if(!c.ep||!c.bucket||!c.kid||!c.key)return toast('Fill in all four fields');const m=c.ep.match(/^s3\.([a-z0-9-]+)\.backblazeb2\.com$/i);if(!m)return toast('Endpoint should look like s3.us-east-005.backblazeb2.com');c.region=m[1];
+ try{localStorage.setItem('clinic_b2',JSON.stringify(c));localStorage.removeItem('clinic_b2_off')}catch(e){return toast('Could not save settings in this browser')}
+ B2.on=true;B2.ready=false;B2.auth=false;B2.snap={};COLS.forEach(x=>B2.snap[x]={});B2.fk={};b2Persist();b2Stat('connecting…');
+ try{await b2Ping(c)}catch(e){localStorage.removeItem('clinic_b2');b2Stat('not connected');toast('Connection failed. Read the red report below the buttons.');await b2Test(c);return}
+ toast('Connected to Backblaze B2. Syncing…');b2Start();await b2Sync();render()}
+function b2Off(){if(!confirm('Disconnect Backblaze on this device? Your data stays on this device and in the cloud.'))return;clearInterval(B2.poll);B2.on=false;B2.ready=false;['clinic_b2','clinic_b2_snap','clinic_b2_fk'].forEach(k=>localStorage.removeItem(k));localStorage.setItem('clinic_b2_off','1');B2.snap={};COLS.forEach(x=>B2.snap[x]={});B2.fk={};b2Stat('not connected');render()}
+function b2Code(){const c=B2C();if(!c)return toast('Connect first');const t='CLB2:'+btoa(unescape(encodeURIComponent(JSON.stringify(c))));(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast('Connection code copied. Paste it in Settings on the other device.'),()=>prompt('Copy this connection code:',t))}
+function b2Paste(){const t=prompt('Paste the connection code from your other device:');if(!t)return;try{const c=JSON.parse(decodeURIComponent(escape(atob(t.trim().replace(/^CLB2:/,'')))));b2Connect(c)}catch(e){toast('That is not a valid connection code')}}
+const b2Card=()=>{const c=B2C()||{};return `<div class="card"><b>Cloud storage (Backblaze B2): automatic, no backup file needed</b>
+ <p style="color:var(--mu);margin:6px 0">Status: <span id="b2_st">${esc(B2.status)}</span></p>
+ <small style="display:block;color:var(--mu);margin-bottom:6px">Every change is saved to your B2 bucket within seconds, and every PC or phone connected to the same bucket sees the same data and documents.</small>
+ <div class="f"><div><label>Endpoint</label><input id="b2_ep" value="${esc(c.ep||'s3.us-east-005.backblazeb2.com')}"></div><div><label>Bucket name</label><input id="b2_b" value="${esc(c.bucket||'')}" placeholder="your-bucket-name"></div><div><label>Key ID (keyID)</label><input id="b2_k" value="${esc(c.kid||'')}" autocomplete="off"></div><div><label>Application key</label><input id="b2_s" type="password" value="${esc(c.key||'')}" autocomplete="new-password"></div></div>
+ <div class="row" style="margin-top:8px"><button class="p" onclick="b2Connect()">Save & connect</button><button onclick="b2Test()">Test connection</button><button onclick="b2Sync()">Sync now</button>${B2.on?'<button class="sm" onclick="b2Code()">Copy connection code</button>':''}<button class="sm" onclick="b2Paste()">Paste connection code</button>${B2.on?'<button class="sm d" onclick="b2Off()">Disconnect</button>':''}</div>
+ <pre id="b2_diag" style="display:none;white-space:pre-wrap;word-break:break-word;background:#fff3f0;color:#8a2119;padding:10px;border-radius:10px;font-size:12px;margin-top:10px"></pre><button id="b2_cp" class="sm" style="display:none;margin-top:6px" onclick="b2CopyDiag()">Copy report</button>
+ <details style="margin-top:10px"><summary>Bucket setup (CORS) if the test says BLOCKED</summary><p style="margin:8px 0;color:var(--mu)">Backblaze → Buckets → your bucket → CORS Rules: choose "Share everything in this bucket with every origin", APIs "Both", press Update CORS Rules, wait 2 minutes. If the test still says BLOCKED at step 6, a custom rule is needed:</p>
+ <pre style="white-space:pre-wrap;word-break:break-all;background:rgba(0,0,0,.08);padding:10px;border-radius:10px;font-size:12px">${esc(B2RULE)}</pre><button type="button" class="sm" onclick="b2CopyRule()">Copy rule</button></details></div>`};
+const firebaseWrap=()=>`<details style="margin-bottom:16px"><summary style="cursor:pointer;padding:6px">Other cloud option: Firebase (advanced)</summary>${cloudCard()}</details>`;
+
 /* ---------- shortcuts ---------- */
 document.addEventListener('keydown',e=>{if(!e.ctrlKey)return;const k=e.key.toLowerCase();if(k=='n'){e.preventDefault();nav('pat');patForm()}else if(k=='b'){e.preventDefault();billForm()}});
-ensureAdmin().then(authStart);
+ensureAdmin().then(()=>{authStart();setTimeout(b2Stat,100)});
 cloudInit();
+b2Start();
 migDocs();
 </script>
 </body>
